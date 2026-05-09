@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row">
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <h5>Все рассылки</h5>
+                <h2>{{ stats.total_mailings }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <h5>Активные</h5>
+                <h2 class="text-success">{{ stats.active_mailings }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <h5>Получатели</h5>
+                <h2>{{ stats.total_clients }}</h2>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
