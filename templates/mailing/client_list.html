@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html><head><title>Клиенты</title></head>
+<body>
+    <h1>👥 Список клиентов</h1>
+    <a href="{% url 'home' %}">🏠 Главная</a> |
+    <a href="{% url 'mailing_list' %}">📋 Рассылки</a>
+
+    {% if clients %}
+        <ul>
+        {% for client in clients %}
+            <li>{{ client.name }} - {{ client.email }}</li>
+        {% endfor %}
+        </ul>
+    {% else %}
+        <p>Клиентов пока нет</p>
+    {% endif %}
+</body>
+</html>

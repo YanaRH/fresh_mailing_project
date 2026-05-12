@@ -1,114 +1,186 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser
-from django.utils import timezone
-from django.core.validators import RegexValidator
-
-
-class User(AbstractUser):
-    ROLE_USER = 'user'
-    ROLE_MANAGER = 'manager'
-
-    ROLE_CHOICES = [
-        (ROLE_USER, 'Обычный пользователь'),
-        (ROLE_MANAGER, 'Менеджер'),
-    ]
-
-    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_USER)
-    is_active = models.BooleanField(default=True)
-
-    @property
-    def is_manager(self):
-        return self.role == self.ROLE_MANAGER
-
-    def __str__(self):
-        return self.username
+from django.core.validators import EmailValidator
 
 
 class Client(models.Model):
-    name = models.CharField(max_length=255, verbose_name='ФИО')
-    email = models.EmailField(unique=True, verbose_name='Email')
-    comment = models.TextField(blank=True, verbose_name='Комментарий')
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='clients')
-    created_at = models.DateTimeField(auto_now_add=True)
+    """Получатель рассылки"""
+    email = models.EmailField(
+        verbose_name='Email',
+        unique=True,
+        validators=[EmailValidator()]
+    )
+    full_name = models.CharField(
+        verbose_name='ФИО',
+        max_length=200
+    )
+    comment = models.TextField(
+        verbose_name='Комментарий',
+        blank=True,
+        null=True
+    )
 
     class Meta:
         verbose_name = 'Клиент'
         verbose_name_plural = 'Клиенты'
 
     def __str__(self):
-        return self.name
+        return f"{self.full_name} ({self.email})"
 
 
-class MailingMessage(models.Model):
-    subject = models.CharField(max_length=255, verbose_name='Тема письма')
-    body = models.TextField(verbose_name='Тело письма')
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='messages')
-    is_active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
+class Message(models.Model):
+    """Сообщение для рассылки"""
+    subject = models.CharField(
+        verbose_name='Тема письма',
+        max_length=255
+    )
+    body = models.TextField(
+        verbose_name='Тело письма'
+    )
 
     class Meta:
-        verbose_name = 'Сообщение рассылки'
-        verbose_name_plural = 'Сообщения рассылок'
+        verbose_name = 'Сообщение'
+        verbose_name_plural = 'Сообщения'
 
     def __str__(self):
         return self.subject
 
 
 class Mailing(models.Model):
-    STATUS_CREATED = 'created'
-    STATUS_STARTED = 'started'
-    STATUS_COMPLETED = 'completed'
-
+    """Рассылка"""
     STATUS_CHOICES = [
-        (STATUS_CREATED, 'Создана'),
-        (STATUS_STARTED, 'Запущена'),
-        (STATUS_COMPLETED, 'Завершена'),
+        ('created', 'Создана'),
+        ('started', 'Запущена'),
+        ('completed', 'Завершена'),
     ]
 
-    start_time = models.DateTimeField(verbose_name='Время начала')
-    end_time = models.DateTimeField(verbose_name='Время окончания')
-    message = models.ForeignKey(MailingMessage, on_delete=models.PROTECT, verbose_name='Сообщение')
-    recipients = models.ManyToManyField(Client, verbose_name='Получатели')
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='mailings')
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_CREATED)
-    created_at = models.DateTimeField(auto_now_add=True)
+    start_time = models.DateTimeField(
+        verbose_name='Время начала'
+    )
+    end_time = models.DateTimeField(
+        verbose_name='Время окончания'
+    )
+    status = models.CharField(
+        verbose_name='Статус',
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='created'
+    )
+    message = models.ForeignKey(
+        Message,
+        verbose_name='Сообщение',
+        on_delete=models.CASCADE
+    )
+    recipients = models.ManyToManyField(
+        Client,
+        verbose_name='Получатели',
+        blank=True
+    )
 
     class Meta:
         verbose_name = 'Рассылка'
         verbose_name_plural = 'Рассылки'
 
-    def save(self, *args, **kwargs):
-        now = timezone.now()
-        if now < self.start_time:
-            self.status = self.STATUS_CREATED
-        elif self.start_time <= now <= self.end_time:
-            self.status = self.STATUS_STARTED
-        else:
-            self.status = self.STATUS_COMPLETED
-        super().save(*args, **kwargs)
-
     def __str__(self):
-        return f"Рассылка {self.id} - {self.get_status_display()}"
+        return f"Рассылка {self.id} - {self.status}"
+
+    def save(self, *args, **kwargs):
+        from django.utils import timezone
+        now = timezone.now()
+
+        if now < self.start_time:
+            self.status = 'created'
+        elif self.start_time <= now <= self.end_time:
+            self.status = 'started'
+        else:
+            self.status = 'completed'
+
+        super().save(*args, **kwargs)
 
 
 class MailingAttempt(models.Model):
-    STATUS_SUCCESS = 'successful'
-    STATUS_ERROR = 'error'
-
+    """Попытка рассылки"""
     STATUS_CHOICES = [
-        (STATUS_SUCCESS, 'Успешно'),
-        (STATUS_ERROR, 'Не успешно'),
+        ('success', 'Успешно'),
+        ('failure', 'Не успешно'),
     ]
 
-    mailing = models.ForeignKey(Mailing, on_delete=models.CASCADE, related_name='attempts')
-    attempt_time = models.DateTimeField(auto_now_add=True)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES)
-    server_response = models.TextField(blank=True)
+    attempt_time = models.DateTimeField(
+        verbose_name='Время попытки',
+        auto_now_add=True
+    )
+    status = models.CharField(
+        verbose_name='Статус',
+        max_length=20,
+        choices=STATUS_CHOICES
+    )
+    server_response = models.TextField(
+        verbose_name='Ответ сервера',
+        blank=True,
+        null=True
+    )
+    mailing = models.ForeignKey(
+        Mailing,
+        verbose_name='Рассылка',
+        on_delete=models.CASCADE,
+        related_name='attempts'
+    )
+    client = models.ForeignKey(
+        Client,
+        verbose_name='Клиент',
+        on_delete=models.CASCADE
+    )
 
     class Meta:
         verbose_name = 'Попытка рассылки'
         verbose_name_plural = 'Попытки рассылок'
-        ordering = ['-attempt_time']
 
     def __str__(self):
-        return f"{self.mailing} - {self.get_status_display()}"
+        return f"{self.mailing} - {self.client.email} ({self.status})"
+
+
+class CustomUser(AbstractUser):
+    """Кастомный пользователь с ролями"""
+    ROLE_CHOICES = [
+        ('user', 'Пользователь'),
+        ('manager', 'Менеджер'),
+    ]
+
+    role = models.CharField(
+        max_length=20,
+        choices=ROLE_CHOICES,
+        default='user',
+        verbose_name='Роль'
+    )
+    is_active = models.BooleanField(
+        default=True,
+        verbose_name='Активен'
+    )
+    is_blocked = models.BooleanField(
+        default=False,
+        verbose_name='Заблокирован'
+    )
+
+    class Meta:
+        verbose_name = 'Пользователь'
+        verbose_name_plural = 'Пользователи'
+
+    groups = models.ManyToManyField(
+        'auth.Group',
+        verbose_name='группы',
+        blank=True,
+        help_text='Группы, к которым принадлежит пользователь.',
+        related_name="custom_users",
+        related_query_name="custom_user",
+    )
+    user_permissions = models.ManyToManyField(
+        'auth.Permission',
+        verbose_name='Разрешения пользователя',
+        blank=True,
+        help_text='Специфические разрешения для этого пользователя.',
+        related_name="custom_user_permissions",
+        related_query_name="custom_user",
+    )
+
+    def __str__(self):
+        return self.username

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html><head><title>Рассылки</title></head>
+<body>
+    <h1>📋 Список рассылок</h1>
+    <a href="{% url 'home' %}">🏠 Главная</a> |
+    <a href="{% url 'client_list' %}">👥 Клиенты</a>
+
+    {% if mailings %}
+        <ul>
+        {% for mailing in mailings %}
+            <li>{{ mailing.name }} ({{ mailing.status }})</li>
+        {% endfor %}
+        </ul>
+    {% else %}
+        <p>Рассылок пока нет</p>
+    {% endif %}
+</body>
+</html>
